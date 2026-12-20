@@ -63,8 +63,22 @@
               <span id="txtRecordMic">现场录音</span>
             </button>
           </div>
+          <div class="scan-row" id="quickScanRow">
+            <button class="scan-chip" id="btnScanWeChat" type="button">
+              <span class="scan-led" id="ledGrantWeChat"></span>
+              <span>扫微信语音</span>
+            </button>
+            <button class="scan-chip" id="btnScanQQ" type="button">
+              <span class="scan-led" id="ledGrantQQ"></span>
+              <span>扫 QQ 语音</span>
+            </button>
+            <button class="scan-chip" id="btnScanFolder" type="button">
+              <span class="scan-led" id="ledGrantCustom"></span>
+              <span>扫文件夹</span>
+            </button>
+          </div>
           <div class="import-tip">
-            支持在文件管理器或聊天软件中点击「用 SilkWave 打开」或「分享到 SilkWave」直接导入
+            首次点「扫微信 / 扫 QQ」会直接定位到语音目录，授权一次后以后一键秒扫；也支持「分享到 SilkWave」
           </div>
 
           <!-- Live Mic Recording Bar -->
@@ -129,6 +143,9 @@
             <button class="btn btn-ghost btn-xs hidden" id="btnRetryFailed">重试失败</button>
             <button class="btn btn-ghost btn-xs" id="btnClearAll">清空</button>
           </div>
+        </div>
+        <div class="search-row hidden" id="searchRow">
+          <input type="text" id="searchInput" class="input-ctl" placeholder="按文件名、目录或格式筛选队列..." />
         </div>
 
         <!-- Track Cards List -->
@@ -302,6 +319,31 @@
           </div>
         </div>
 
+        <!-- Folder Grants Management -->
+        <div class="param-card" id="cardFolderGrants">
+          <div class="card-head">
+            <span>微信 / QQ 扫描目录授权管理</span>
+            <span class="mono tag">SAF</span>
+          </div>
+          <div class="grant-list">
+            <div class="grant-row">
+              <div>
+                <div class="sw-title">微信语音目录</div>
+                <div class="sw-sub mono" id="txtWeChatGrant">未授权（点击扫微信自动定位）</div>
+              </div>
+              <button class="btn btn-secondary btn-xs" id="btnRepickWeChat">重新选择</button>
+            </div>
+            <div class="grant-row">
+              <div>
+                <div class="sw-title">QQ 语音目录</div>
+                <div class="sw-sub mono" id="txtQqGrant">未授权（点击扫 QQ 自动定位）</div>
+              </div>
+              <button class="btn btn-secondary btn-xs" id="btnRepickQQ">重新选择</button>
+            </div>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnResetGrants" style="width:100%;margin-top:10px">清除已记住的目录授权</button>
+        </div>
+
         <!-- About Card -->
         <div class="param-card about-card">
           <div class="about-title">SilkWave for Android v1.1.0</div>
@@ -363,6 +405,33 @@
         <span class="nav-lbl">参数</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Android 14+ Restricted Folder Guidance Modal -->
+  <div class="modal-mask hidden" id="modalScanHelp">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>无法直接授权 Android/data？</h3>
+        <button class="chip-btn" id="btnCloseScanHelp">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-p">部分 <strong>Android 13 / 14 / 15</strong> 系统出于安全策略，会灰掉系统文件选择器中 <code>Android/data</code> 目录的「使用此文件夹」按钮。</p>
+        <div class="path-box mono">
+          <div><strong>微信语音目录：</strong><br/>Android/data/com.tencent.mm/MicroMsg/&lt;长乱码账号&gt;/voice2</div>
+          <div style="margin-top:8px"><strong>QQ 语音目录：</strong><br/>Android/data/com.tencent.mobileqq/Tencent/MobileQQ/&lt;QQ号&gt;/ptt</div>
+        </div>
+        <p class="modal-p">你可以用以下任意一种方式秒速导入：</p>
+        <ol class="modal-ol">
+          <li>点下方<strong>「重新尝试定位子目录」</strong>：部分国产系统允许直接进入 <code>voice2</code> 或 <code>ptt</code> 子目录授权。</li>
+          <li>在手机自带「文件管理」或 MT 管理器里，把 <code>voice2</code> / <code>ptt</code> 文件夹复制到 <code>Download</code> 目录，再点<strong>「扫文件夹」</strong>一键全扫。</li>
+          <li>直接在文件管理器里多选语音文件，点「分享 → <strong>SilkWave</strong>」。</li>
+        </ol>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-secondary btn-sm" id="btnHelpScanCustom">扫 Download 等文件夹</button>
+        <button class="btn btn-primary btn-sm" id="btnHelpRetryPreset">重新尝试授权</button>
+      </div>
+    </div>
   </div>
 
   <div class="toast-host" id="toastHost" aria-live="polite"></div>

@@ -179,4 +179,48 @@ class SilkWaveBridge(private val activity: MainActivity) {
             }.toString()
         }
     }
+
+    @JavascriptInterface
+    fun startDirectoryScan(preset: String, forceRepick: Boolean) {
+        activity.runOnUiThread {
+            activity.startDirectoryScan(preset, forceRepick)
+        }
+    }
+
+    @JavascriptInterface
+    fun getFolderGrantStatus(): String {
+        return activity.directoryScanner.getGrantStatusJson().toString()
+    }
+
+    @JavascriptInterface
+    fun clearFolderGrant(preset: String): String {
+        activity.directoryScanner.clearGrantedTreeUri(preset)
+        return activity.directoryScanner.getGrantStatusJson().toString()
+    }
+
+    @JavascriptInterface
+    fun readNativeTrackBase64(trackId: String): String {
+        return try {
+            val b64 = activity.directoryScanner.readTrackBytesBase64(trackId)
+            JSONObject().apply {
+                put("ok", true)
+                put("base64", b64)
+            }.toString()
+        } catch (e: Exception) {
+            JSONObject().apply {
+                put("ok", false)
+                put("error", e.message ?: "读取文件失败")
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun removeNativeTrack(trackId: String) {
+        activity.directoryScanner.removeTrack(trackId)
+    }
+
+    @JavascriptInterface
+    fun clearNativeScanIndex() {
+        activity.directoryScanner.clearSessionIndex()
+    }
 }

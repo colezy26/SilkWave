@@ -25,10 +25,13 @@ const state = {
   encodePreset: { id: 'tencent_silk', ext: 'silk', tencent: true },
   exportSpeed: 1,
   sort: 'default',
+  search: '',
+  visibleLimit: 60,
   autoPlayNext: false,
   busy: false,
   cancelRequested: false,
-  tracks: [], // { id, filename, bytes, size, mtimeMs, sourceInfo, status, outputBytes, outputData, outputName, outputFormat, outputMime, previewUrl, outputUrl, peaks, durationMs, elapsedMs, savedLocation, error }
+  lastScanPreset: 'wechat',
+  tracks: [], // { id, nativeId, filename, relativePath, bytes, size, mtimeMs, sourceInfo, status, ... }
   selectedIds: new Set(),
   merged: null,
   playing: {
@@ -256,7 +259,7 @@ function setTab(tab) {
   renderQueue();
 }
 
-// ---------- File Import & Native Android Intent Intake ----------
+// ---------- File Import, Lazy Native Loader & Directory Scan ----------
 function addBinaryTrack(filename, bytes, mtimeMs = Date.now()) {
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const info = inspectAudioHeader(u8, filename);
@@ -266,7 +269,9 @@ function addBinaryTrack(filename, bytes, mtimeMs = Date.now()) {
   const id = genId();
   const track = {
     id,
+    nativeId: null,
     filename,
+    relativePath: filename,
     bytes: u8,
     size: u8.length,
     mtimeMs,
@@ -289,6 +294,122 @@ function addBinaryTrack(filename, bytes, mtimeMs = Date.now()) {
   state.selectedIds.add(id);
   return track;
 }
+
+function addLazyNativeTrack(meta) {
+  const id = meta.id || genId();
+  if (state.tracks.some((t) => t.id === id)) return null;
+  const info = meta.sourceInfo || { kind: 'unknown', isSilk: false, label: 'AUDIO', size: meta.size || 0, durationMs: null };
+  const track = {
+    id,
+    nativeId: id,
+    filename: meta.filename || 'voice.amr',
+    relativePath: meta.relativePath || meta.filename || 'voice.amr',
+    bytes: null, // Loaded on-demand via SilkWaveAndroid.readNativeTrackBase64() to prevent OOM!
+    size: meta.size || info.size || 0,
+    mtimeMs: meta.mtimeMs || Date.now(),
+    sourceInfo: info,
+    status: 'pending',
+    outputData: null,
+    outputName: null,
+    outputFormat: null,
+    outputMime: null,
+    outputBytes: null,
+    savedLocation: null,
+    previewUrl: null,
+    outputUrl: null,
+    peaks: null,
+    durationMs: info.durationMs ?? null,
+    elapsedMs: null,
+    error: null,
+  };
+  state.tracks.push(track);
+  state.selectedIds.add(id);
+  return track;
+}
+
+function ensureTrackBytes(track) {
+  if (track.bytes && track.bytes.length > 0) return track.bytes;
+  if (track.nativeId && bridge()?.readNativeTrackBase64) {
+    const res = JSON.parse(bridge().readNativeTrackBase64(track.nativeId));
+    if (!res.ok) throw new Error(res.error || '无法读取原文件字节');
+    return base64ToUint8(res.base64);
+  }
+  throw new Error('原文件数据不可用');
+}
+
+function refreshGrantStatus() {
+  const br = bridge();
+  if (!br || typeof br.getFolderGrantStatus !== 'function') return;
+  try {
+    const st = JSON.parse(br.getFolderGrantStatus());
+    $('ledGrantWeChat')?.classList.toggle('granted', Boolean(st.wechat));
+    $('ledGrantQQ')?.classList.toggle('granted', Boolean(st.qq));
+    $('ledGrantCustom')?.classList.toggle('granted', Boolean(st.custom));
+    if ($('txtWeChatGrant')) $('txtWeChatGrant').textContent = st.wechat ? '已授权（点击扫微信可一键秒扫）' : '未授权（点击扫微信自动定位）';
+    if ($('txtQqGrant')) $('txtQqGrant').textContent = st.qq ? '已授权（点击扫 QQ 可一键秒扫）' : '未授权（点击扫 QQ 自动定位）';
+  } catch {
+    // ignore
+  }
+}
+
+function triggerNativeScan(preset, forceRepick = false) {
+  state.lastScanPreset = preset;
+  const br = bridge();
+  if (!br || typeof br.startDirectoryScan !== 'function') {
+    toast('目录一键直扫需在 SilkWave 安卓 App 中运行（网页预览请点选择文件）');
+    $('fileInput').click();
+    return;
+  }
+  br.startDirectoryScan(preset, Boolean(forceRepick));
+}
+
+window.__onScanStarted = function onScanStarted(info) {
+  $('progressCard').classList.remove('hidden');
+  $('progressLabel').textContent = info?.message || '正在高速扫描语音目录...';
+  $('progressText').textContent = '扫描中';
+  $('progressFill').style.width = '35%';
+};
+
+window.__onScanComplete = function onScanComplete(result) {
+  $('progressFill').style.width = '100%';
+  setTimeout(() => {
+    if (!state.busy) $('progressCard').classList.add('hidden');
+  }, 600);
+  refreshGrantStatus();
+
+  if (!result || !result.ok) {
+    toast(result?.error || '目录扫描失败', 'err');
+    return;
+  }
+
+  let added = 0;
+  for (const item of result.tracks || []) {
+    if (addLazyNativeTrack(item)) added++;
+  }
+  if (state.tab === 'params') setTab(state.workMode);
+  renderQueue();
+
+  const extras = [];
+  if (result.skippedDuplicates > 0) extras.push(`去重 ${result.skippedDuplicates}`);
+  if (result.skippedEmpty > 0) extras.push(`跳过空文件 ${result.skippedEmpty}`);
+  const note = extras.length ? `（${extras.join('，')}）` : '';
+
+  if (added > 0) {
+    toast(`扫描完成：发现 ${added} 条语音${note}`, 'ok');
+  } else if (result.skippedDuplicates > 0) {
+    toast(`目录中 ${result.skippedDuplicates} 条语音已在队列中`);
+  } else {
+    toast('所选目录未发现 SILK 或音频文件');
+  }
+};
+
+window.__onScanCancelled = function onScanCancelled(info) {
+  const preset = info?.preset || state.lastScanPreset;
+  if (preset === 'wechat' || preset === 'qq') {
+    state.lastScanPreset = preset;
+    $('modalScanHelp').classList.remove('hidden');
+  }
+};
 
 async function handleSelectedFiles(fileList) {
   let added = 0;
@@ -329,6 +450,10 @@ window.__onNativeFilesReceived = function onNativeFilesReceived(items) {
 
 // Called by Android Back Button
 window.__handleBackPress = function handleBackPress() {
+  if (!$('modalScanHelp').classList.contains('hidden')) {
+    $('modalScanHelp').classList.add('hidden');
+    return true;
+  }
   if (state.tab === 'params') {
     setTab(state.workMode);
     return true;
@@ -388,8 +513,16 @@ function getSortedTracks(list) {
   }
 }
 
+function getFilteredSortedTracks() {
+  const q = state.search.trim().toLowerCase();
+  const filtered = q
+    ? state.tracks.filter((t) => `${t.filename} ${t.relativePath || ''} ${t.sourceInfo?.label || ''}`.toLowerCase().includes(q))
+    : state.tracks;
+  return getSortedTracks(filtered);
+}
+
 function getActionTargets() {
-  const ordered = getSortedTracks(state.tracks);
+  const ordered = getFilteredSortedTracks();
   if (state.selectedIds.size > 0) return ordered.filter((t) => state.selectedIds.has(t.id));
   return ordered;
 }
@@ -434,7 +567,10 @@ function updateActionDock() {
 }
 
 function renderQueue() {
-  const list = getSortedTracks(state.tracks);
+  const all = state.tracks;
+  $('searchRow').classList.toggle('hidden', all.length < 8 && !state.search);
+
+  const list = getFilteredSortedTracks();
   const totalDur = list.reduce((s, t) => s + (t.durationMs || 0), 0);
   $('txtQueueCount').textContent = list.length > 0
     ? `队列 ${list.length} 条${totalDur ? ` · ${formatMs(totalDur)}` : ''}`
@@ -447,15 +583,18 @@ function renderQueue() {
     container.innerHTML = `
       <div class="empty-box">
         <div style="font-size:26px;opacity:0.45">〰</div>
-        <strong>暂无待处理音频</strong>
-        <p>点击上方按钮选择微信/QQ 语音，导入后可立即点击播放试听</p>
+        <strong>${all.length > 0 ? '无匹配筛选结果' : '暂无待处理音频'}</strong>
+        <p>${all.length > 0 ? '清空上方搜索关键词即可恢复全部队列' : '点上方「扫微信语音 / 扫 QQ 语音 / 选择文件」导入，导入后即可点击播放试听'}</p>
       </div>`;
     updateActionDock();
     return;
   }
 
   const isMerge = state.workMode === 'merge';
-  container.innerHTML = list.map((t, idx) => {
+  const sliced = list.slice(0, state.visibleLimit);
+  const remaining = list.length - sliced.length;
+
+  container.innerHTML = sliced.map((t, idx) => {
     const isCurrent = state.playing.kind === 'track' && state.playing.id === t.id;
     const isPlaying = isCurrent && !audio.paused;
     const checked = state.selectedIds.has(t.id) ? 'checked' : '';
@@ -505,7 +644,12 @@ function renderQueue() {
           </div>
         </div>
       </div>`;
-  }).join('');
+  }).join('') + (remaining > 0
+    ? `<div class="load-more-card">
+         <span class="mono">显示 ${sliced.length} / ${list.length} 条</span>
+         <button class="btn btn-secondary btn-xs" data-act="load-more">再加载 60 条</button>
+       </div>`
+    : '');
 
   updateActionDock();
   syncAbBtn();
@@ -540,7 +684,7 @@ async function runPrimaryAction(overrideList = null) {
       $('progressLabel').textContent = `正在离线合并 ${targets.length} 条语音...`;
       $('progressText').textContent = '处理中';
       const merged = await mergeTracksOffline(
-        targets.map((t) => ({ filename: t.filename, bytes: t.bytes })),
+        targets.map((t) => ({ filename: t.filename, bytes: ensureTrackBytes(t) })),
         {
           format: state.format,
           sampleRate,
@@ -580,6 +724,8 @@ async function runPrimaryAction(overrideList = null) {
     let failCount = 0;
     const t0 = performance.now();
 
+    const keepOutputInRam = !(autoSave && hasNativeBridge() && targets.length > 60);
+
     for (let i = 0; i < targets.length; i++) {
       if (state.cancelRequested) break;
       const track = targets[i];
@@ -587,13 +733,14 @@ async function runPrimaryAction(overrideList = null) {
       track.error = null;
       $('progressLabel').textContent = `正在处理 ${track.filename}...`;
       $('progressText').textContent = `${i} / ${targets.length}`;
-      renderQueue();
+      if (i < state.visibleLimit || i % 10 === 0) renderQueue();
       // Yield frame so UI stays responsive on mobile
       await new Promise((r) => setTimeout(r, 0));
 
       try {
+        const srcBytes = ensureTrackBytes(track);
         const res = state.workMode === 'decode'
-          ? await decodeTrackOffline(track.bytes, {
+          ? await decodeTrackOffline(srcBytes, {
               filename: track.filename,
               format: state.format,
               sampleRate,
@@ -602,7 +749,7 @@ async function runPrimaryAction(overrideList = null) {
               channels,
               ...dspOpts,
             })
-          : await encodeTrackOffline(track.bytes, {
+          : await encodeTrackOffline(srcBytes, {
               filename: track.filename,
               sampleRate,
               tencent: state.encodePreset.tencent,
@@ -611,7 +758,6 @@ async function runPrimaryAction(overrideList = null) {
             });
 
         if (track.outputUrl) URL.revokeObjectURL(track.outputUrl);
-        track.outputData = res.data;
         track.outputFormat = res.format;
         track.outputMime = res.mime;
         track.outputBytes = res.outputBytes;
@@ -627,8 +773,10 @@ async function runPrimaryAction(overrideList = null) {
         track.outputUrl = null;
 
         if (autoSave && hasNativeBridge()) {
-          track.savedLocation = saveFileOutput(track.outputData, track.outputName, track.outputMime);
+          track.savedLocation = saveFileOutput(res.data, track.outputName, track.outputMime);
         }
+        // Keep RAM bounded on large (>60) Android auto-saved batches
+        track.outputData = keepOutputInRam ? res.data : null;
         okCount++;
       } catch (err) {
         track.status = 'error';
@@ -709,7 +857,8 @@ async function playTrack(trackId, sourceMode = 'source', startAt = 0) {
     url = track.outputUrl;
   } else {
     if (!track.previewUrl) {
-      const prev = await decodePreviewWavOffline(track.bytes, { filename: track.filename });
+      const srcBytes = ensureTrackBytes(track);
+      const prev = await decodePreviewWavOffline(srcBytes, { filename: track.filename });
       track.previewUrl = URL.createObjectURL(new Blob([prev.data], { type: 'audio/wav' }));
       track.peaks = prev.peaks;
       track.durationMs = prev.durationMs;
@@ -932,6 +1081,35 @@ function bindEvents() {
     e.target.value = '';
   });
 
+  // Quick WeChat / QQ / Folder Scanner buttons
+  $('btnScanWeChat').addEventListener('click', () => triggerNativeScan('wechat', false));
+  $('btnScanQQ').addEventListener('click', () => triggerNativeScan('qq', false));
+  $('btnScanFolder').addEventListener('click', () => triggerNativeScan('custom', true));
+
+  $('btnRepickWeChat').addEventListener('click', () => triggerNativeScan('wechat', true));
+  $('btnRepickQQ').addEventListener('click', () => triggerNativeScan('qq', true));
+  $('btnResetGrants').addEventListener('click', () => {
+    bridge()?.clearFolderGrant?.('all');
+    refreshGrantStatus();
+    toast('已清除记住的目录授权');
+  });
+
+  $('btnCloseScanHelp').addEventListener('click', () => $('modalScanHelp').classList.add('hidden'));
+  $('btnHelpScanCustom').addEventListener('click', () => {
+    $('modalScanHelp').classList.add('hidden');
+    triggerNativeScan('custom', true);
+  });
+  $('btnHelpRetryPreset').addEventListener('click', () => {
+    $('modalScanHelp').classList.add('hidden');
+    triggerNativeScan(state.lastScanPreset || 'wechat', true);
+  });
+
+  $('searchInput').addEventListener('input', (e) => {
+    state.search = e.target.value;
+    state.visibleLimit = 60;
+    renderQueue();
+  });
+
   $('btnRecordMic').addEventListener('click', toggleMic);
   $('btnStopMic').addEventListener('click', stopMic);
 
@@ -988,8 +1166,10 @@ function bindEvents() {
       if (t.previewUrl) URL.revokeObjectURL(t.previewUrl);
       if (t.outputUrl) URL.revokeObjectURL(t.outputUrl);
     }
+    bridge()?.clearNativeScanIndex?.();
     state.tracks = [];
     state.selectedIds.clear();
+    state.visibleLimit = 60;
     $('progressCard').classList.add('hidden');
     closePlayer();
     renderQueue();
@@ -1035,6 +1215,9 @@ function bindEvents() {
 
     if (act === 'play') {
       await playTrack(id, 'source');
+    } else if (act === 'load-more') {
+      state.visibleLimit += 60;
+      renderQueue();
     } else if (act === 'save' && track?.outputData) {
       try {
         const loc = saveFileOutput(track.outputData, track.outputName, track.outputMime);
@@ -1049,6 +1232,7 @@ function bindEvents() {
         toast(err.message, 'err');
       }
     } else if (act === 'remove') {
+      if (track?.nativeId) bridge()?.removeNativeTrack?.(track.nativeId);
       if (track?.previewUrl) URL.revokeObjectURL(track.previewUrl);
       if (track?.outputUrl) URL.revokeObjectURL(track.outputUrl);
       state.tracks = state.tracks.filter((t) => t.id !== id);
@@ -1140,6 +1324,7 @@ function boot() {
   loadPrefs();
   bindEvents();
   if (hasNativeBridge()) {
+    refreshGrantStatus();
     try {
       const info = JSON.parse(bridge().getDeviceInfo());
       $('txtRuntimeSub').textContent = `Android ${info.androidRelease} · 原生硬件编解码就绪`;

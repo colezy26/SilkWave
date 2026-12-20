@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.ViewGroup
@@ -37,12 +38,38 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    val directoryScanner: DirectoryScanner by lazy { DirectoryScanner(this) }
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var pendingMicRequest: PermissionRequest? = null
+    private var activeScanPreset: String = DirectoryScanner.PRESET_CUSTOM
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val pendingSharedUris = mutableListOf<Uri>()
     @Volatile
     private var webReady = false
+
+    private val treePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val preset = activeScanPreset
+        val treeUri = result.data?.data
+        if (result.resultCode != RESULT_OK || treeUri == null) {
+            val payload = JSONObject().apply {
+                put("preset", preset)
+                put("sdkInt", Build.VERSION.SDK_INT)
+            }
+            emitJsCallback("__onScanCancelled", payload.toString())
+            return@registerForActivityResult
+        }
+
+        // Persist folder permission so subsequent scans are 1-tap instant
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        runCatching {
+            contentResolver.takePersistableUriPermission(treeUri, flags)
+            directoryScanner.saveGrantedTreeUri(preset, treeUri)
+        }
+
+        runSafTreeScan(treeUri, preset)
+    }
 
     private val filePickerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -141,6 +168,102 @@ class MainActivity : AppCompatActivity() {
     fun onWebAppReady() {
         webReady = true
         flushPendingUris()
+    }
+
+    fun startDirectoryScan(preset: String, forceRepick: Boolean) {
+        val safePreset = when (preset) {
+            DirectoryScanner.PRESET_WECHAT, DirectoryScanner.PRESET_QQ -> preset
+            else -> DirectoryScanner.PRESET_CUSTOM
+        }
+        activeScanPreset = safePreset
+
+        if (!forceRepick && safePreset != DirectoryScanner.PRESET_CUSTOM) {
+            // 1. Reuse already-persisted SAF folder grant immediately (1-tap instant rescan!)
+            val grantedUri = directoryScanner.getGrantedTreeUri(safePreset)
+            if (grantedUri != null) {
+                runSafTreeScan(grantedUri, safePreset)
+                return
+            }
+
+            // 2. Try legacy direct filesystem paths (Android 7-10 or /sdcard/tencent/...)
+            emitScanStarted(safePreset, "正在检查本地语音目录...")
+            ioExecutor.execute {
+                val legacyRes = directoryScanner.scanLegacyPathsIfAccessible(safePreset)
+                if (legacyRes != null) {
+                    emitJsCallback("__onScanComplete", legacyRes.toString())
+                } else {
+                    runOnUiThread {
+                        launchSafTreePicker(safePreset)
+                    }
+                }
+            }
+            return
+        }
+
+        launchSafTreePicker(safePreset)
+    }
+
+    private fun launchSafTreePicker(preset: String) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                directoryScanner.getInitialUriForPreset(preset)?.let { initialUri ->
+                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
+                }
+            }
+        }
+        try {
+            treePickerLauncher.launch(intent)
+        } catch (e: Exception) {
+            val err = JSONObject().apply {
+                put("ok", false)
+                put("preset", preset)
+                put("error", e.message ?: "无法打开系统目录选择器")
+            }
+            emitJsCallback("__onScanComplete", err.toString())
+        }
+    }
+
+    private fun runSafTreeScan(treeUri: Uri, preset: String) {
+        val label = when (preset) {
+            DirectoryScanner.PRESET_WECHAT -> "正在高速扫描微信语音目录..."
+            DirectoryScanner.PRESET_QQ -> "正在高速扫描 QQ 语音目录..."
+            else -> "正在递归扫描所选文件夹..."
+        }
+        emitScanStarted(preset, label)
+        ioExecutor.execute {
+            val result = try {
+                directoryScanner.scanTreeUri(treeUri, preset)
+            } catch (e: Exception) {
+                JSONObject().apply {
+                    put("ok", false)
+                    put("preset", preset)
+                    put("error", e.message ?: "目录扫描失败")
+                }
+            }
+            emitJsCallback("__onScanComplete", result.toString())
+        }
+    }
+
+    private fun emitScanStarted(preset: String, message: String) {
+        val payload = JSONObject().apply {
+            put("preset", preset)
+            put("message", message)
+        }
+        emitJsCallback("__onScanStarted", payload.toString())
+    }
+
+    private fun emitJsCallback(fnName: String, jsonPayload: String) {
+        val quoted = JSONObject.quote(jsonPayload)
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript("window.$fnName && window.$fnName(JSON.parse($quoted));", null)
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
