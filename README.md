@@ -3,9 +3,11 @@
 > 现代高性能 **SILK v3** 音频编解码工作台 & 命令行工具（WeChat / QQ 语音批量解码、反向编码、多条合并与波形试听）
 
 [![CI](https://github.com/colezy26/SilkWave/actions/workflows/ci.yml/badge.svg)](https://github.com/colezy26/SilkWave/actions/workflows/ci.yml)
+[![Android APK](https://github.com/colezy26/SilkWave/actions/workflows/android-apk.yml/badge.svg)](https://github.com/colezy26/SilkWave/actions/workflows/android-apk.yml)
+[![Release](https://img.shields.io/github/v/release/colezy26/SilkWave?style=flat-square&color=F59E0B)](https://github.com/colezy26/SilkWave/releases/latest)
 ![Node.js >= 18](https://img.shields.io/badge/Node.js-%3E%3D18-339933?style=flat-square&logo=node.js&logoColor=white)
 ![SILK WASM](https://img.shields.io/badge/Codec-SILK%20v3%20WASM-F59E0B?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-38BDF8?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-38BDF8?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)
 
 ![SilkWave 暗夜控制台界面](./docs/screenshot-dark.png)
@@ -34,7 +36,13 @@
 - **Node.js** `>= 18.0.0`（推荐 20 / 22 / 24 LTS）
 - **FFmpeg**（可选但强烈推荐）：用于导出 `MP3 / M4A / OGG / FLAC / AMR` 及人声增强滤镜；即使未安装 FFmpeg，仍原生支持 `SILK ↔ WAV / PCM` 无损互转。
 
-### 安装与启动图形工作台
+### 方式一：直接下载成品安装包（推荐普通用户）
+
+前往 [**GitHub Releases 页面**](https://github.com/colezy26/SilkWave/releases/latest) 直接下载：
+- **Android 手机**：下载 `SilkWave-v1.1.0-android.apk` 直接安装，100% 离线使用。
+- **Windows / macOS / Linux 电脑**：下载 `SilkWave-v1.1.0-portable.zip`（已预装依赖，免 `npm install`），解压后 Windows 直接双击 `启动-SilkWave.bat`。
+
+### 方式二：从源码安装运行
 
 ```bash
 git clone https://github.com/colezy26/SilkWave.git
