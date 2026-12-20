@@ -1,0 +1,52 @@
+{
+  "name": "silkwave",
+  "version": "1.1.0",
+  "description": "Modern WebAssembly SILK v3 audio studio & CLI for WeChat/QQ voice decoding, encoding, merging, and waveform preview",
+  "type": "module",
+  "main": "src/index.mjs",
+  "bin": {
+    "silkwave": "./bin/silk2mp3.mjs",
+    "silk2mp3": "./bin/silk2mp3.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/colezy26/SilkWave.git"
+  },
+  "homepage": "https://github.com/colezy26/SilkWave#readme",
+  "bugs": {
+    "url": "https://github.com/colezy26/SilkWave/issues"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "public/",
+    "启动-SilkWave.bat",
+    "silkwave.cmd",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node bin/silk2mp3.mjs serve --open",
+    "app": "node bin/silk2mp3.mjs serve --app",
+    "cli": "node bin/silk2mp3.mjs",
+    "test": "node --test"
+  },
+  "keywords": [
+    "silk",
+    "silk2mp3",
+    "wechat",
+    "qq",
+    "audio",
+    "decoder",
+    "encoder",
+    "wasm",
+    "ffmpeg"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "silk-wasm": "^3.5.3"
+  }
+}

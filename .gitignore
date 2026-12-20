@@ -1,0 +1,12 @@
+node_modules/
+output/
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+coverage/
