@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SilkWave Android v1.1.0</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Mobile App Bar -->
+    <header class="appbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="26" height="26">
+            <rect x="1.5" y="1.5" width="33" height="33" rx="8" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.5" />
+            <path d="M6 20h4l3-9 3.5 16 3.5-19 3 13 2.5-5H30" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-row">
+            <span class="brand-name">SILKWAVE</span>
+            <span class="ver-chip">v1.1.0</span>
+          </div>
+          <div class="brand-sub" id="txtRuntimeSub">离线 WASM · SILK v3 音频工作台</div>
+        </div>
+      </div>
+
+      <div class="appbar-right">
+        <span class="engine-pill" id="pillEngine"><span class="led led-ok"></span><span class="mono">WASM</span></span>
+        <button class="icon-btn" id="btnTheme" aria-label="切换主题" title="切换暗夜/暖白主题">
+          <svg id="iconSun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="iconMoon" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Viewport -->
+    <main class="main-scroll" id="mainScroll">
+      <!-- Workspace View (Decode / Encode / Merge) -->
+      <section id="viewWorkspace" class="view-section">
+        <!-- Hero Import Card -->
+        <div class="import-card" id="importCard">
+          <input type="file" id="fileInput" multiple class="hidden" />
+          <div class="import-head">
+            <h1 id="heroTitle">导入微信 / QQ 语音</h1>
+            <p id="heroSub">自动识别 .silk / .slk / .amr / .aud 与真 AMR，纯本地离线处理不上传云端</p>
+          </div>
+          <div class="import-actions">
+            <button class="btn btn-primary btn-import" id="btnPickFiles">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              <span>选择语音 / 音频</span>
+            </button>
+            <button class="btn btn-rec hidden" id="btnRecordMic">
+              <span class="rec-dot"></span>
+              <span id="txtRecordMic">现场录音</span>
+            </button>
+          </div>
+          <div class="import-tip">
+            支持在文件管理器或聊天软件中点击「用 SilkWave 打开」或「分享到 SilkWave」直接导入
+          </div>
+
+          <!-- Live Mic Recording Bar -->
+          <div class="mic-bar hidden" id="micBar">
+            <div class="mic-top">
+              <span class="led led-danger pulse"></span>
+              <span class="mono" id="micTimer">00:00.0</span>
+              <span class="mic-note">正在录音，停止后自动加入队列</span>
+            </div>
+            <canvas id="micCanvas" width="320" height="36"></canvas>
+            <button class="btn btn-danger btn-sm" id="btnStopMic">停止并入队</button>
+          </div>
+        </div>
+
+        <!-- Quick Active Settings Pill -->
+        <button class="quick-summary" id="btnJumpParams" type="button">
+          <span class="qs-label">当前配置</span>
+          <span class="qs-val mono" id="txtQuickParams">MP3 · 192k · 24000Hz</span>
+          <span class="qs-arrow">调整 ›</span>
+        </button>
+
+        <!-- Merged Output Card -->
+        <div class="merge-card hidden" id="mergeCard">
+          <div class="merge-info">
+            <span class="merge-chip">合并完成</span>
+            <div class="merge-title" id="mergeOutName">merged.mp3</div>
+            <div class="mono merge-sub" id="mergeOutStats">--</div>
+          </div>
+          <div class="merge-btns">
+            <button class="btn btn-secondary btn-sm" id="btnPlayMerged">试听</button>
+            <button class="btn btn-primary btn-sm" id="btnSaveMerged">保存</button>
+            <button class="btn btn-secondary btn-sm" id="btnShareMerged">分享</button>
+          </div>
+        </div>
+
+        <!-- Progress Meter -->
+        <div class="progress-card hidden" id="progressCard">
+          <div class="progress-top">
+            <span id="progressLabel">正在离线处理...</span>
+            <span class="mono" id="progressText">0 / 0</span>
+          </div>
+          <div class="vu-track"><div class="vu-fill" id="progressFill" style="width:0%"></div></div>
+        </div>
+
+        <!-- Queue Controls -->
+        <div class="queue-bar">
+          <div class="queue-left">
+            <span class="queue-count mono" id="txtQueueCount">队列 0 条</span>
+            <select id="selSort" class="sort-select" aria-label="排序方式">
+              <option value="default">默认顺序</option>
+              <option value="mtime-desc">最新优先</option>
+              <option value="mtime-asc">最早优先</option>
+              <option value="duration-desc">最长优先</option>
+              <option value="name-asc">名称排序</option>
+            </select>
+          </div>
+          <div class="queue-right">
+            <label class="check-mini">
+              <input type="checkbox" id="chkSelectAll" />
+              <span>全选</span>
+            </label>
+            <button class="btn btn-ghost btn-xs hidden" id="btnRetryFailed">重试失败</button>
+            <button class="btn btn-ghost btn-xs" id="btnClearAll">清空</button>
+          </div>
+        </div>
+
+        <!-- Track Cards List -->
+        <div class="track-cards" id="trackList"></div>
+      </section>
+
+      <!-- Settings / Parameters View -->
+      <section id="viewParams" class="view-section hidden">
+        <!-- Decode / Merge Format -->
+        <div class="param-card" id="cardDecodeFormats">
+          <div class="card-head">
+            <span>输出音频格式（解码 / 合并）</span>
+            <span class="mono tag">OUTPUT</span>
+          </div>
+          <div class="fmt-grid" id="decodeFormatGrid">
+            <button class="fmt-btn active" data-format="mp3">
+              <span class="mono fmt-k">MP3</span>
+              <span class="fmt-d">全平台兼容</span>
+            </button>
+            <button class="fmt-btn" data-format="wav">
+              <span class="mono fmt-k">WAV</span>
+              <span class="fmt-d">无损瞬时</span>
+            </button>
+            <button class="fmt-btn" data-format="m4a">
+              <span class="mono fmt-k">M4A</span>
+              <span class="fmt-d">安卓硬件AAC</span>
+            </button>
+            <button class="fmt-btn" data-format="pcm">
+              <span class="mono fmt-k">PCM</span>
+              <span class="fmt-d">原始采样</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Encode Presets -->
+        <div class="param-card" id="cardEncodePresets">
+          <div class="card-head">
+            <span>目标 SILK 封装（反向编码）</span>
+            <span class="mono tag">SILK v3</span>
+          </div>
+          <div class="preset-stack" id="encodePresetList">
+            <button class="preset-btn active" data-preset="tencent_silk" data-ext="silk" data-tencent="true">
+              <span>微信 / QQ 通用 (.silk)</span>
+              <span class="mono preset-tag">0x02#!SILK_V3</span>
+            </button>
+            <button class="preset-btn" data-preset="qq_slk" data-ext="slk" data-tencent="true">
+              <span>QQ 语音 (.slk)</span>
+              <span class="mono preset-tag">0x02#!SILK_V3</span>
+            </button>
+            <button class="preset-btn" data-preset="wechat_amr" data-ext="amr" data-tencent="true">
+              <span>微信语音伪装 (.amr)</span>
+              <span class="mono preset-tag">0x02#!SILK_V3</span>
+            </button>
+            <button class="preset-btn" data-preset="standard_silk" data-ext="silk" data-tencent="false">
+              <span>标准 Skype SILK (.silk)</span>
+              <span class="mono preset-tag">#!SILK_V3+EOF</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Audio Quality -->
+        <div class="param-card">
+          <div class="card-head">
+            <span>音频核心参数</span>
+            <span class="mono tag">QUALITY</span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="selSampleRate">采样率</label>
+              <select id="selSampleRate" class="input-ctl mono">
+                <option value="8000">8000 Hz</option>
+                <option value="16000">16000 Hz</option>
+                <option value="24000" selected>24000 Hz (默认)</option>
+                <option value="32000">32000 Hz</option>
+                <option value="44100">44100 Hz</option>
+                <option value="48000">48000 Hz</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selBitrate">输出码率</label>
+              <select id="selBitrate" class="input-ctl mono">
+                <option value="64k">64 kbps</option>
+                <option value="128k">128 kbps</option>
+                <option value="192k" selected>192 kbps (推荐)</option>
+                <option value="256k">256 kbps</option>
+                <option value="320k">320 kbps</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selChannels">声道</label>
+              <select id="selChannels" class="input-ctl">
+                <option value="1" selected>单声道 (人声推荐)</option>
+                <option value="2">双声道立体声</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="selNameTemplate">导出命名</label>
+              <select id="selNameTemplate" class="input-ctl">
+                <option value="name" selected>原文件名</option>
+                <option value="date">日期时间_原名</option>
+                <option value="index">序号_原名</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Merge Settings -->
+        <div class="param-card">
+          <div class="card-head">
+            <span>语音合并参数</span>
+            <span class="mono tag">MERGE</span>
+          </div>
+          <div class="field">
+            <label for="mergeOutputName">合并文件名（不含后缀）</label>
+            <input type="text" id="mergeOutputName" class="input-ctl mono" value="wechat_merged" />
+          </div>
+          <div class="field" style="margin-top: 10px">
+            <div class="label-row">
+              <label for="mergeGapRange">片段间隔静音</label>
+              <span class="mono accent-txt" id="mergeGapVal">300 ms</span>
+            </div>
+            <input type="range" id="mergeGapRange" class="range-ctl" min="0" max="2000" step="50" value="300" />
+          </div>
+        </div>
+
+        <!-- DSP Voice Enhancement -->
+        <div class="param-card">
+          <div class="card-head">
+            <span>人声增强滤镜 (离线 DSP)</span>
+            <span class="mono tag">DSP</span>
+          </div>
+          <div class="switch-stack">
+            <label class="switch-row">
+              <div>
+                <div class="sw-title">人声响度均衡</div>
+                <div class="sw-sub">自动放大偏小语音并防爆音削波</div>
+              </div>
+              <input type="checkbox" id="optNormalize" class="sw-input" />
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="sw-title">背景降噪 + 85Hz 低切</div>
+                <div class="sw-sub">削弱风声、喷麦与环境底噪</div>
+              </div>
+              <input type="checkbox" id="optDenoise" class="sw-input" />
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="sw-title">自动切除首尾静音</div>
+                <div class="sw-sub">裁剪录音前后的空白片段</div>
+              </div>
+              <input type="checkbox" id="optTrimSilence" class="sw-input" />
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="sw-title">转换后自动保存到手机</div>
+                <div class="sw-sub">音频存入 Music/SilkWave，SILK 存入 Download/SilkWave</div>
+              </div>
+              <input type="checkbox" id="optAutoSave" class="sw-input" checked />
+            </label>
+          </div>
+          <div class="speed-block">
+            <span class="sw-title">不变调导出倍速 (WSOLA)</span>
+            <div class="speed-pills" id="exportSpeedPills">
+              <button class="sp-btn" data-speed="0.75">0.75x</button>
+              <button class="sp-btn active" data-speed="1">1.0x</button>
+              <button class="sp-btn" data-speed="1.25">1.25x</button>
+              <button class="sp-btn" data-speed="1.5">1.5x</button>
+              <button class="sp-btn" data-speed="2">2.0x</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- About Card -->
+        <div class="param-card about-card">
+          <div class="about-title">SilkWave for Android v1.1.0</div>
+          <div class="about-desc">100% 离线 WebAssembly SILK v3 音频工作台 · MIT 开源 · 基于 kn007/silk-v3-decoder 与 silk-wasm 构建。</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Sticky Mobile Audio Transport Player -->
+    <div class="player-drawer hidden" id="playerDrawer">
+      <div class="player-top">
+        <div class="player-meta">
+          <div class="player-name" id="playerTitle">--</div>
+          <div class="player-sub mono" id="playerSub">PREVIEW</div>
+        </div>
+        <div class="player-chips">
+          <button class="chip-btn hidden" id="btnAbToggle">原声</button>
+          <button class="chip-btn" id="btnAutoPlay">连播:关</button>
+          <button class="chip-btn mono" id="btnPreviewSpeed">1.0x</button>
+          <button class="chip-btn" id="btnClosePlayer" aria-label="关闭播放器">✕</button>
+        </div>
+      </div>
+      <div class="player-wave">
+        <span class="mono tc" id="txtCurTime">00:00.0</span>
+        <canvas id="waveScrubber" width="320" height="34"></canvas>
+        <span class="mono tc" id="txtTotTime">00:00.0</span>
+      </div>
+      <div class="player-controls">
+        <button class="ctrl-btn" id="btnPrevTrack" aria-label="上一条">⏮</button>
+        <button class="ctrl-play" id="btnPlayPause" aria-label="播放暂停">▶</button>
+        <button class="ctrl-btn" id="btnNextTrack" aria-label="下一条">⏭</button>
+      </div>
+      <audio id="audioPlayer" preload="auto"></audio>
+    </div>
+
+    <!-- Sticky Bottom Action Bar (Visible in Workspace when tracks exist) -->
+    <div class="action-dock hidden" id="actionDock">
+      <button class="btn btn-primary btn-run" id="btnRunAction">开始批量解码</button>
+      <button class="btn btn-danger hidden" id="btnCancelJob">停止</button>
+      <button class="btn btn-secondary hidden" id="btnExportZip">ZIP</button>
+    </div>
+
+    <!-- Native-Style Bottom Navigation Bar -->
+    <nav class="bottom-nav" role="tablist" aria-label="主导航">
+      <button class="nav-item active" data-tab="decode" role="tab" aria-selected="true">
+        <span class="nav-ico">⚡</span>
+        <span class="nav-lbl">解码</span>
+      </button>
+      <button class="nav-item" data-tab="encode" role="tab" aria-selected="false">
+        <span class="nav-ico">🎙</span>
+        <span class="nav-lbl">编码</span>
+      </button>
+      <button class="nav-item" data-tab="merge" role="tab" aria-selected="false">
+        <span class="nav-ico">🔗</span>
+        <span class="nav-lbl">合并</span>
+      </button>
+      <button class="nav-item" data-tab="params" role="tab" aria-selected="false">
+        <span class="nav-ico">🎛</span>
+        <span class="nav-lbl">参数</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

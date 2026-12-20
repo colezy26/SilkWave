@@ -29,6 +29,7 @@
     "start": "node bin/silk2mp3.mjs serve --open",
     "app": "node bin/silk2mp3.mjs serve --app",
     "cli": "node bin/silk2mp3.mjs",
+    "android:sync": "node scripts/sync-android-web.mjs",
     "test": "node --test"
   },
   "keywords": [
@@ -48,5 +49,8 @@
   },
   "dependencies": {
     "silk-wasm": "^3.5.3"
+  },
+  "devDependencies": {
+    "@breezystack/lamejs": "^1.2.7"
   }
 }

@@ -142,6 +142,15 @@ SilkWave/
 └── .github/workflows/ci.yml       # Linux + Windows 双平台 CI
 ```
 
+## 安卓客户端（SilkWave Android）
+
+仓库内 [`android/`](./android) 包含完整的原生 Android 客户端工程（Kotlin + `WebViewAssetLoader` + 离线 `silk-wasm` / `lamejs` + 安卓原生 `MediaCodec` / `MediaStore` / `FileProvider`），**APK 体积仅约 3~5 MB，100% 离线运行**：
+
+- 支持直接在手机端导入 `.silk` / `.slk` / `.amr` / `.aud` 及常见音频，支持在文件管理器或聊天软件中 **「用 SilkWave 打开 / 分享到 SilkWave」**。
+- 支持解码导出 `MP3`、`WAV`、`M4A (安卓硬件 AAC)`、`PCM`，以及反向编码微信/QQ 兼容 SILK、现场麦克风录音、多条语音按时间合并、人声响度均衡/降噪/不变调倍速。
+- 转换结果通过 Android `MediaStore` 自动保存至 `Music/SilkWave/`（SILK/ZIP 存入 `Download/SilkWave/`），并支持一键调起系统分享发回微信/QQ。
+- 每次推送更新后，[Build Android APK](https://github.com/colezy26/SilkWave/actions/workflows/android-apk.yml) 工作流会自动编译可直接安装的签名 APK。
+
 ## 测试
 
 ```bash
